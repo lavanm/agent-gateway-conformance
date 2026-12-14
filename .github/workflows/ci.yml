@@ -82,7 +82,7 @@ jobs:
           config: ci-target.yaml
           version: main
           fail-on: low
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: conformance-report

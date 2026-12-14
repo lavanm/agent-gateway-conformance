@@ -20,7 +20,7 @@ jobs:
           version=$(python -c "import re;print(re.search(r'__version__ = \"(.+)\"', open('src/gateway_conformance/__init__.py').read()).group(1))")
           test "v${version}" = "${GITHUB_REF_NAME}"
       - run: pip install build twine && python -m build && twine check --strict dist/*
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: {name: dist, path: dist/}
 
   pypi:
