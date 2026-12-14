@@ -1,0 +1,53 @@
+name: Agent gateway conformance
+description: Attack-based conformance checks for the gateway in front of your MCP servers and A2A agents.
+author: Lavan kumar Muppalla
+branding:
+  icon: shield
+  color: blue
+inputs:
+  config:
+    description: Path to the conformance YAML configuration.
+    required: true
+  fail-on:
+    description: Fail the step on a FAIL/ERROR at or above this severity (info, low, medium, high, critical).
+    default: medium
+  version:
+    description: Version of agent-gateway-conformance to install (a PyPI version, or "main" for the repository head).
+    default: "0.1.0"
+  junit:
+    description: Where to write the JUnit report.
+    default: agent-gateway-conformance.xml
+  json:
+    description: Where to write the JSON report.
+    default: agent-gateway-conformance.json
+outputs:
+  junit:
+    description: Path of the JUnit report.
+    value: ${{ inputs.junit }}
+  json:
+    description: Path of the JSON report.
+    value: ${{ inputs.json }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Install
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        if [ "$VERSION" = "main" ]; then
+          python -m pip install --quiet "agent-gateway-conformance @ git+https://github.com/lavanm/agent-gateway-conformance@main"
+        else
+          python -m pip install --quiet "agent-gateway-conformance==$VERSION"
+        fi
+    - name: Run conformance checks
+      shell: bash
+      env:
+        CONFIG: ${{ inputs.config }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        JUNIT: ${{ inputs.junit }}
+        JSON: ${{ inputs.json }}
+      run: agent-gateway-conformance run --config "$CONFIG" --fail-on "$FAIL_ON" --junit "$JUNIT" --json "$JSON"

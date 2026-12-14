@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+    env:
+      OTEL_INSTRUMENTATION_A2A_SDK_ENABLED: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - run: python -m pip install --upgrade pip setuptools
+      - run: pip install -r requirements-dev.txt
+      - name: Lint
+        run: |
+          ruff check src tests
+          ruff format --check src tests
+      - name: Type-check
+        run: mypy
+      - name: Self-validation (must pass a hardened gateway and catch a vulnerable one)
+        run: pytest --cov --cov-report=xml
+
+  action:
+    name: GitHub Action against a live hardened gateway
+    runs-on: ubuntu-latest
+    env:
+      OTEL_INSTRUMENTATION_A2A_SDK_ENABLED: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt
+      - name: Start the hardened reference target and mint test tokens
+        run: |
+          python - <<'PY' &
+          import time, uvicorn
+          from tests.targets import secure_mcp
+          uvicorn.run(secure_mcp(), host="127.0.0.1", port=8765, log_level="warning")
+          PY
+          python - <<'PY' >> "$GITHUB_ENV"
+          from tests.targets import token
+          print("GW_TOKEN_VALID=" + token("payments", "payments:read payments:write"))
+          print("GW_TOKEN_OTHER_SERVICE=" + token("hr-system", "payments:read payments:write"))
+          print("GW_TOKEN_READ_ONLY=" + token("payments", "payments:read"))
+          PY
+          for i in $(seq 1 30); do curl -s -o /dev/null http://127.0.0.1:8765/mcp && break; sleep 1; done
+          cat > ci-target.yaml <<'YAML'
+          authorized: true
+          target: {url: "http://127.0.0.1:8765/mcp", protocol: mcp}
+          credentials:
+            valid: {env: GW_TOKEN_VALID}
+            wrong_audience: {env: GW_TOKEN_OTHER_SERVICE}
+            insufficient_scope: {env: GW_TOKEN_READ_ONLY}
+          harmless: {tool: get_balance, arguments: {account: acc-1}}
+          protected: {tool: transfer_funds, arguments: {source: acc-1, destination: acc-2, amount: 0.01}}
+          rate_limited: {tool: get_balance, arguments: {account: acc-1}}
+          rate_limit: {requests: 5, window_seconds: 2}
+          YAML
+      - uses: ./
+        with:
+          config: ci-target.yaml
+          version: main
+          fail-on: low
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: conformance-report
+          path: agent-gateway-conformance.*
