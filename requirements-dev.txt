@@ -1,3 +1,3 @@
 # Test-only dependency: the hardened reference gateway used by the self-validation tests.
-gateway-guardrails @ git+https://github.com/lavanm/agent-guardrails@8a780162ea46b742b53baf2076bc1ac75e293941
+gateway-guardrails @ git+https://github.com/lavanm/agent-guardrails@1d8fb56510262547e853ebc9b25346a699410b7e
 -e .[dev]
